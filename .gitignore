@@ -1,0 +1,11 @@
+config.h
+.venv/
+venv/
+__pycache__/
+*.pyc
+build/
+*.bin
+*.elf
+*.hex
+.DS_Store
+Thumbs.db
