@@ -38,6 +38,8 @@ def main() -> None:
     parser.add_argument("csv_path", type=Path, help="Path to a ThingSpeak CSV export")
     args = parser.parse_args()
 
+    # TODO: Run only on real labelled ThingSpeak observations; no sample data is provided.
+    # TODO: Use experiment-aware validation when run/session identifiers are available.
     features, labels = load_dataset(args.csv_path)
     train_features, test_features, train_labels, test_labels = train_test_split(
         features,
