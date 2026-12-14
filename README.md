@@ -17,6 +17,8 @@ The logger board and power bank remain outside the sealed food container. Four s
 
 ## Experiment methodology
 
+This is an 18-hour pilot run that replicates the Barbosa et al. (2026) methodology at reduced duration using the BME688 only. The planned sequence is approximately 9 hours of Control (label 0), followed by approximately 9 hours of Penicillium (label 1). Exclude the initial 20-minute sensor warm-up and the 30-minute post-swap transition from analysis.
+
 Use a sealed food container and compare two conditions:
 
 - **Control (label 0):** empty petri dish
@@ -24,7 +26,7 @@ Use a sealed food container and compare two conditions:
 
 The BME688 samples temperature, humidity, gas resistance, and pressure, then sends these measurements and the configured label to ThingSpeak every 30 seconds. Set `experimentLabel` in the local firmware `config.h` to `0` or `1` for the current condition. Configure ThingSpeak fields 1–5 for temperature (°C), humidity (%), gas resistance (Ω), pressure (hPa), and label.
 
-After collecting data, export the ThingSpeak channel data as CSV into `data/raw/`. Clean and prepare data in `data/processed/`; use `ml/train_xgboost.py` as a starting point for an XGBoost classifier. Do not treat a random row split as final validation for time-correlated measurements; use experiment-aware validation when session metadata is available.
+After collecting data, export the ThingSpeak channel data as CSV into `data/raw/`. Clean and prepare data in `data/processed/`; use `ml/train_xgboost.py` to train an XGBoost classifier with a chronological split within each label. This avoids distributing adjacent 30-second measurements randomly across train and test and keeps both conditions represented in each partition.
 
 ## Firmware setup
 

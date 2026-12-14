@@ -23,6 +23,13 @@
 - Notes: ____________________________________________________________
   _________________________________________________________________
 
+## Pilot duration and analysis exclusions
+
+- Planned pilot duration: 18 hours total, with Control (label 0) first for approximately 9 hours, followed by Penicillium (label 1) for approximately 9 hours.
+- Exclude the first 20 minutes (40 samples at the 30-second sampling interval) as sensor warm-up.
+- After swapping from Control to Penicillium, exclude the first 30 minutes (60 samples) from analysis as the transition period.
+- These exclusions apply during analysis; continue logging throughout the planned conditions.
+
 ## Sensor and logger placement
 
 - BME688 position inside container: Taped near upper side wall/lid interior, elevated in headspace; metal gas-sensor cap uncovered and facing open air

@@ -16,14 +16,12 @@ from xgboost import XGBClassifier
 
 FEATURE_COLUMNS = ["field1", "field2", "field3", "field4"]
 FEATURE_NAMES = {
-    "field1": "Temperature",
-    "field2": "Humidity",
-    "field3": "Gas Resistance",
-    "field4": "Pressure",
+    "field1": "Temperature (°C)",
+    "field2": "Humidity (%)",
+    "field3": "Gas Resistance (Ohms)",
+    "field4": "Pressure (hPa)",
 }
 LABEL_COLUMN = "field5"
-TIMESTAMP_COLUMNS = {"created_at", "timestamp", "datetime", "date_time"}
-MODEL_PATH = Path(__file__).resolve().with_name("model.joblib")
 
 
 def non_negative_int(value: str) -> int:
@@ -48,20 +46,23 @@ def test_size_fraction(value: str) -> float:
     return parsed
 
 
-def remove_transition_rows(data: pd.DataFrame, rows_each_side: int) -> pd.DataFrame:
-    """Drop a window of rows on both sides of every label change."""
-    if rows_each_side == 0:
+def remove_transition_rows(data: pd.DataFrame, rows_to_drop: int) -> pd.DataFrame:
+    """Drop rows from the first observed label switch onward for the given window."""
+    if rows_to_drop == 0:
         return data
 
     labels = data[LABEL_COLUMN].to_numpy()
-    keep = [True] * len(data)
-    for boundary in range(1, len(labels)):
-        if labels[boundary] != labels[boundary - 1]:
-            start = max(0, boundary - rows_each_side)
-            end = min(len(data), boundary + rows_each_side)
-            for index in range(start, end):
-                keep[index] = False
-    return data.iloc[keep]
+    transitions = [
+        index
+        for index in range(1, len(labels))
+        if labels[index] != labels[index - 1]
+    ]
+    if not transitions:
+        return data
+
+    start = transitions[0]
+    end = min(len(data), start + rows_to_drop)
+    return pd.concat([data.iloc[:start], data.iloc[end:]])
 
 
 def load_dataset(
@@ -78,22 +79,24 @@ def load_dataset(
             "CSV is missing ThingSpeak columns: " + ", ".join(missing_columns)
         )
 
-    timestamp_column = next(
-        (column for column in data if column.lower() in TIMESTAMP_COLUMNS),
-        None,
-    )
-    if timestamp_column is not None:
+    if "created_at" in data.columns:
         data["_parsed_timestamp"] = pd.to_datetime(
-            data[timestamp_column],
+            data["created_at"],
             errors="coerce",
             utc=True,
         )
-        data = data.dropna(subset=["_parsed_timestamp"]).sort_values(
-            "_parsed_timestamp",
-            kind="mergesort",
+        data = (
+            data.dropna(subset=["_parsed_timestamp"])
+            .sort_values("_parsed_timestamp", kind="mergesort")
         )
 
-    data = data[required_columns].apply(pd.to_numeric, errors="coerce").dropna()
+    if drop_initial_rows >= len(data):
+        raise ValueError(
+            f"Cannot drop {drop_initial_rows} initial rows: "
+            f"only {len(data)} rows are available."
+        )
+    data = data.iloc[drop_initial_rows:][required_columns]
+    data = data.apply(pd.to_numeric, errors="coerce").dropna()
     labels = data[LABEL_COLUMN]
     if not labels.isin([0, 1]).all():
         raise ValueError("Label field5 must contain only 0 (Control) or 1 (Fungi).")
@@ -105,13 +108,6 @@ def load_dataset(
         & data["field4"].between(300, 1100)
     )
     data = data.loc[valid_rows].copy()
-
-    if drop_initial_rows >= len(data):
-        raise ValueError(
-            f"Cannot drop {drop_initial_rows} initial rows: "
-            f"only {len(data)} valid rows remain."
-        )
-    data = data.iloc[drop_initial_rows:]
     data = remove_transition_rows(data, drop_transition_rows)
 
     labels = data[LABEL_COLUMN].astype(int)
@@ -135,30 +131,32 @@ def chronological_split(
     labels: pd.Series,
     test_size: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
-    """Use the first rows for training and the final contiguous block for testing."""
-    test_rows = math.ceil(len(features) * test_size)
-    split_index = len(features) - test_rows
-    if split_index < 1 or test_rows < 1:
-        raise ValueError(
-            "Not enough rows for the requested chronological train/test split."
-        )
+    """Split each label chronologically so both partitions contain both classes."""
+    train_feature_parts = []
+    test_feature_parts = []
+    train_label_parts = []
+    test_label_parts = []
 
-    train_features = features.iloc[:split_index]
-    test_features = features.iloc[split_index:]
-    train_labels = labels.iloc[:split_index]
-    test_labels = labels.iloc[split_index:]
+    for label in (0, 1):
+        class_features = features.loc[labels == label]
+        class_labels = labels.loc[labels == label]
+        test_rows = math.ceil(len(class_features) * test_size)
+        split_index = len(class_features) - test_rows
+        if split_index < 2 or test_rows < 2:
+            raise ValueError(
+                f"Label {label} needs at least two rows in both train and test "
+                f"partitions for test_size={test_size}; found {len(class_features)}."
+            )
 
-    if train_labels.nunique() != 2:
-        raise ValueError(
-            "The chronological training block contains only one label. "
-            "Collect data covering both conditions before training."
-        )
-    if test_labels.nunique() != 2:
-        raise ValueError(
-            "The final chronological test block contains only one label, so ROC AUC "
-            "cannot be calculated. A single Control-then-Fungi run may require "
-            "additional runs or a different experiment design for evaluation."
-        )
+        train_feature_parts.append(class_features.iloc[:split_index])
+        test_feature_parts.append(class_features.iloc[split_index:])
+        train_label_parts.append(class_labels.iloc[:split_index])
+        test_label_parts.append(class_labels.iloc[split_index:])
+
+    train_features = pd.concat(train_feature_parts)
+    test_features = pd.concat(test_feature_parts)
+    train_labels = pd.concat(train_label_parts)
+    test_labels = pd.concat(test_label_parts)
     return train_features, test_features, train_labels, test_labels
 
 
@@ -169,19 +167,25 @@ def main() -> None:
         "--test-size",
         type=test_size_fraction,
         default=0.25,
-        help="Fraction of the final chronological rows reserved for testing (default: 0.25)",
+        help="Fraction of each label's latest rows reserved for testing (default: 0.25)",
     )
     parser.add_argument(
         "--drop-initial-rows",
         type=non_negative_int,
         default=40,
-        help="Valid initial rows to discard for sensor stabilization (default: 40)",
+        help="Initial rows to discard for sensor stabilization (default: 40)",
     )
     parser.add_argument(
         "--drop-transition-rows",
         type=non_negative_int,
-        default=0,
-        help="Rows to discard on each side of every label change (default: 0)",
+        default=60,
+        help="Rows to discard after the first label switch (default: 60)",
+    )
+    parser.add_argument(
+        "--model-out",
+        type=Path,
+        default=Path("ml/model.joblib"),
+        help="Path to save the trained model (default: ml/model.joblib)",
     )
     args = parser.parse_args()
 
@@ -231,8 +235,9 @@ def main() -> None:
         )
     )
 
-    joblib.dump(model, MODEL_PATH)
-    print(f"Saved model: {MODEL_PATH}")
+    args.model_out.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, args.model_out)
+    print(f"Saved model: {args.model_out}")
     print("Feature importances:")
     importances = sorted(
         zip(FEATURE_COLUMNS, model.feature_importances_),
