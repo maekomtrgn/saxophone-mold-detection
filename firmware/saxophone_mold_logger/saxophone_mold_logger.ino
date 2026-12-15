@@ -13,7 +13,7 @@ WiFiClient client;
 
 void connectToWiFi() {
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);  // disable modem sleep for stable TCP connections
+  WiFi.setSleep(false);
   WiFi.begin(ssid, password);
 
   Serial.print("Connecting to Wi-Fi");
@@ -45,12 +45,10 @@ int uploadToThingSpeak(float temperature, float humidity, float gasOhms,
 
   int responseCode = ThingSpeak.writeFields(myChannelNumber, myWriteAPIKey);
 
-  // ThingSpeak library returns -401 when TCP connect fails; retry once
   if (responseCode != 200) {
     Serial.print("First ThingSpeak attempt failed with code ");
     Serial.print(responseCode);
     Serial.println(". Retrying once...");
-
     delay(5000);
 
     if (WiFi.status() != WL_CONNECTED) {
@@ -59,16 +57,19 @@ int uploadToThingSpeak(float temperature, float humidity, float gasOhms,
 
     client.stop();
     ThingSpeak.begin(client);
-
     responseCode = ThingSpeak.writeFields(myChannelNumber, myWriteAPIKey);
   }
+
+  // Release TCP socket after every attempt (success or failure)
+  client.stop();
+  ThingSpeak.begin(client);
 
   return responseCode;
 }
 
 void setup() {
   Serial.begin(115200);
-  // while (!Serial);  // removed for standalone wall-adapter logging
+  // while (!Serial);  // keep disabled for standalone wall-adapter logging
   delay(1000);
   Serial.println(F("BME688 Saxophone Mold Detection Logger"));
 
