@@ -18,9 +18,9 @@
 ## Fungi condition — label 1
 
 - Fungi dish added / Control-to-Fungi swap date/time: 2026-12-15 12:44
-- Fungi condition end date/time: [EDIT: swap + 9 hours]
+- Fungi condition end date/time: 2026-12-15 22:13
 - Culture / dish details: Mature grown *Penicillium* culture on agar in petri dish; placed flat on bottom of container with lid off or slightly cracked
-- Notes: Change local `config.h` from `experimentLabel = 0` to `1`, re-upload firmware, swap dish, reseal container, and confirm ThingSpeak Field 5 = `1`.
+- Notes: Valid Fungi logging ran from 12:42 to 22:13 (~9.5 hours) after fixing ESP32 pinout. Excluded earlier miswired/saturated block (~12:15–12:42).
 
 ## Pilot duration and analysis exclusions
 
