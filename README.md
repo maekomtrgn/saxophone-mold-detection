@@ -2,19 +2,23 @@
 
 ## Overview
 
-This project investigates indirect detection of a mature *Penicillium* culture using an ESP32-S3 (N16R8) and a Bosch BME688/BME680-compatible environmental sensor. The repository contains:
+This project investigates indirect detection of a mature *Penicillium* culture using an ESP32-S3 (N16R8), a Bosch BME688/BME680-compatible environmental sensor, and a separate Sensirion SGP40 VOC sensor. The repository contains:
 
 - a ThingSpeak logging firmware that records temperature, relative humidity, gas resistance, pressure, and a Control/Fungi label every 30 seconds;
-- an on-device relative detector that calibrates from an empty dish and reports a detection result; and
+- an on-device relative detector that calibrates from an empty dish and reports a detection result;
+- a BME688 + SGP40 fusion detector that combines environmental measurements with VOC measurements for fungi detection;
+- a standalone SGP40 test sketch for evaluating the separate VOC sensor; and
 - Python scripts for cleaning the pilot dataset, training an XGBoost classifier, and comparing feature subsets.
 
-The current scope is BME688/BME680-compatible sensing. No particulate-matter or thermal-array sensor is included.
+The completed pilot and machine-learning results are based on BME688/BME680-compatible sensing. The separate SGP40 sensor is used by the experimental fusion detector and standalone test. Its repeated, controlled mold-validation data has not been added to the XGBoost pilot dataset.
 
 ## Hardware
 
 - ESP32-S3 (N16R8)
 - Bosch BME688, accessed through the Adafruit BME680 Arduino library
-- I2C: SDA = GPIO 8, SCL = GPIO 9
+- Separate Sensirion SGP40 VOC sensor
+- BME688 I2C: SDA = GPIO 8, SCL = GPIO 9
+- SGP40 I2C: SDA = GPIO 4, SCL = GPIO 5
 - Wi-Fi and a ThingSpeak channel
 - Sealed approximately 1–1.5 L food container for the controlled pilot
 
@@ -46,6 +50,30 @@ The separate detector sketch:
    - gas drop is at least 40%.
 
 It uploads fields 1–4 plus a constant marker in field 5 and the current result in field 6 (`0` = no fungi, `1` = fungi detected). Detection is recalculated each cycle; it is not latched. Restarting the sketch starts a new calibration.
+
+### `bme688_sgp40_fusion`
+
+This fusion sketch uses two independent ESP32-S3 I2C buses:
+
+- BME688 on GPIO 8/9
+- SGP40 on GPIO 4/5
+
+The SGP40 VOC algorithm runs at 1 Hz using live BME688 temperature and humidity compensation. It performs the same 5-minute empty-dish baseline calibration and combines the BME688-derived gas-drop/humidity-rise response with the SGP40 VOC signature. The fusion firmware uploads to ThingSpeak channel `678`:
+
+- ThingSpeak field 1: temperature (°C)
+- ThingSpeak field 2: relative humidity (%)
+- ThingSpeak field 3: BME688 gas resistance (Ω)
+- ThingSpeak field 4: pressure (hPa)
+- ThingSpeak field 5: experiment marker
+- ThingSpeak field 6: SGP40 VOC index
+- ThingSpeak field 7: SGP40 raw signal
+- ThingSpeak field 8: detection result (`0` = no fungi, `1` = fungi detected)
+
+The combined detector uses field 8 for the final detection result (`0` = no fungi, `1` = fungi detected). The individual VOC index and raw signal are stored in fields 6 and 7. Further repeated and interleaved validation is still recommended.
+
+### `sgp40_test`
+
+The standalone SGP40 test sketch initializes the separate SGP40 sensor on GPIO 4/5 and prints the VOC index and raw signal every 5 seconds. It uses fixed temperature and humidity compensation values (24 °C and 65%) and was tested in two stages: an empty-dish Control test followed by exposure to a *Penicillium* culture. It was intended to verify sensor wiring, warm-up, and response before fusion; the fusion sketch supplies live BME688 compensation instead.
 
 ## Pilot protocol
 
@@ -134,11 +162,17 @@ After the same warm-up and transition exclusions, `ml/ablation.py` evaluates 2,0
 
 The perfect result in every individual feature subset further demonstrates that this small pilot is strongly confounded by sequential condition/time effects. It does not establish that any one sensor feature is independently specific to mold.
 
-### Exploratory live detector test
+### Fusion detector live test
 
-An open-air/swap test brought a mature *Penicillium* dish near the sensor after a 5-minute empty-dish calibration. The detector observed a roughly 46% gas-resistance drop and decreased relative humidity, and crossed the current strong-gas-drop threshold in about two minutes.
+The live sensor testing followed a Control-then-fungi sequence for each setup:
 
-This was an exploratory smoke test, not a controlled validation run. The thresholds and baseline method should be retested with interleaved matched conditions, repeated cultures, and independent held-out trials.
+- **Separate SGP40 test:** an empty-dish Control run followed by a mature *Penicillium* culture test.
+- **BME688 relative detector:** an empty-dish Control/baseline run followed by the fungi condition.
+- **BME688 + SGP40 fusion:** a combined 5-minute empty-dish baseline followed by exposure to the fungi culture.
+
+In the final fusion test, the system detected the mature *Penicillium* culture within **1 minute 50 seconds** of test exposure. ThingSpeak channel `678` recorded the VOC index in field 6, the SGP40 raw signal in field 7, and the combined detection result in field 8.
+
+This was a live functional test, not a controlled or repeated validation trial. The timing demonstrates that the combined sensor system can respond quickly in a practical setup, but it does not establish statistical specificity. The fusion thresholds and baseline method should still be tested with interleaved matched conditions, repeated cultures, and independent held-out trials.
 
 ## Repository structure
 
@@ -149,12 +183,17 @@ data/
 docs/
   experiment_protocol.md
 firmware/
+  bme688_sgp40_fusion/
+    bme688_sgp40_fusion.ino
+    config.h.example
   fungi_detector/
     fungi_detector.ino
     config.h.example
   saxophone_mold_logger/
     saxophone_mold_logger.ino
     config.h.example
+  sgp40_test/
+    sgp40_test.ino
 hardware/
   images/
     setup-fungi-phase.jpeg
