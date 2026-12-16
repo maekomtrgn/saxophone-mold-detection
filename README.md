@@ -97,7 +97,14 @@ Interpretation:
 - Every individual feature separates Control and Fungi perfectly because the two 9h blocks occurred at different times with a concurrent ambient shift (pressure -11.5 hPa, temp +1.6 °C) and high humidity from the open agar dish.
 - Gas resistance ranges did not overlap (Control 69.5–104.8 kΩ vs Fungi 27.2–50.6 kΩ), showing a strong MOX response to the Penicillium chamber.
 - Limitation: this pilot proves a strong indirect environmental signature, not isolation of pure Penicillium mVOCs from humidity/time-block effects. Future work: matched-condition/interleaved runs, detrended/delta features, and SGP40 fusion.
-- 
+
+## Live Relative Detector Test (fungi_detector.ino)
+
+- Added separate firmware sketch `firmware/fungi_detector/fungi_detector.ino` for live relative baseline detection (Field 6: 0 = NO FUNGI, 1 = FUNGI DETECTED).
+- Baseline calibration: first 5 minutes after boot with empty dish / clean air (baseline Gas ~90 kOhm, RH ~72%).
+- Open-air/swap test: bringing mature Penicillium dish near BME688 caused ~46% gas resistance drop (~90 kOhm -> ~48 kOhm) with RH decreasing (-3.9 pts), triggering FUNGI DETECTED in ~2 minutes.
+- Detector uses fixed boot baseline and stays latched (Field 6 = 1) until aired out/recalibrated.
+
 ## Reference
 
 Barbosa et al. (2026). “Integrated PM–MOX–Thermal Sensing for Monitoring Bioaerosol Dynamics in Controlled Indoor Environments.” *Sensors*, 26, 3521.
