@@ -64,7 +64,40 @@ ml/
   requirements.txt
   train_xgboost.py
 ```
+## Pilot Results (18h: 9h Control + 9h Penicillium)
 
+- Cleaned dataset: 2,157 rows (1,057 Control, 1,100 Fungi).
+- XGBoost (per-class chronological 75/25 split, 40 warm-up rows and 60 transition rows dropped):
+  - Accuracy: 1.000, ROC AUC: 1.000
+  - Confusion matrix: [[255, 0], [0, 260]]
+- Feature means (Control → Fungi):
+  - Temperature: 21.44 → 23.04 °C
+  - Humidity: 71.89 → 93.71 %
+  - Gas Resistance: 90,055 → 39,631 Ω (−56%)
+  - Pressure: 1016.65 → 1005.20 hPa
+- Interpretation & limitations:
+  - Control and Fungi were logged in sequential time blocks, with ambient temperature/pressure shift and a change in sealing/agar humidity.
+  - The classifier captured a combined indirect environmental signature (consistent with Barbosa et al., 2026), including a strong gas-resistance drop and humidity rise, but this pilot cannot fully isolate pure Penicillium mVOCs from humidity/time-block effects.
+  
+  ## Feature Ablation (2,057 rows: 1,017 Control / 1,040 Fungi)
+
+After dropping 40 warm-up rows and 60 transition rows, per-class chronological split (75/25):
+
+| Features | Accuracy | ROC AUC | Confusion Matrix |
+|---|---|---|---|
+| All (Temp+Hum+Gas+Press) | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| No Pressure (Temp+Hum+Gas) | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| Hum + Gas | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| Gas only | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| Humidity only | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| Temperature only | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+| Pressure only | 1.000 | 1.000 | [[255, 0], [0, 260]] |
+
+Interpretation:
+- Every individual feature separates Control and Fungi perfectly because the two 9h blocks occurred at different times with a concurrent ambient shift (pressure -11.5 hPa, temp +1.6 °C) and high humidity from the open agar dish.
+- Gas resistance ranges did not overlap (Control 69.5–104.8 kΩ vs Fungi 27.2–50.6 kΩ), showing a strong MOX response to the Penicillium chamber.
+- Limitation: this pilot proves a strong indirect environmental signature, not isolation of pure Penicillium mVOCs from humidity/time-block effects. Future work: matched-condition/interleaved runs, detrended/delta features, and SGP40 fusion.
+- 
 ## Reference
 
 Barbosa et al. (2026). “Integrated PM–MOX–Thermal Sensing for Monitoring Bioaerosol Dynamics in Controlled Indoor Environments.” *Sensors*, 26, 3521.
